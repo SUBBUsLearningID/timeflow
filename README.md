@@ -5,6 +5,7 @@ A single, installable Progressive Web App with three tools:
 - **Tasks** — to-do list with priority (High/Med/Low), due dates, filters (All / Today / Active / Done).
 - **Schedule** — day-by-day time-blocking with a full **24-hour timeline** (see planned vs. free hours and a live "now" line), plus a List view. Blocks can **repeat weekly** on chosen weekdays (same time every Mon/Wed, weekdays, or every day).
 - **Habits** — daily habit tracker with a weekly grid and streak counter (🔥).
+- **Tracker** — monthly hourly log: a grid of 24 hour-rows × day-columns, one page per month. Tap any cell to type what you did that hour. Sticky headers, today/current-hour highlight, horizontal scroll for all days.
 
 Modern dark theme, responsive for phone and desktop. All data is stored **on your device** (browser `localStorage`) — no account, no server, works offline.
 

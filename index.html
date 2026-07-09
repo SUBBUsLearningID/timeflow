@@ -133,6 +133,27 @@
   .now-line{position:absolute;left:50px;right:0;height:2px;background:var(--red);z-index:5}
   .now-line::before{content:"";position:absolute;left:-5px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--red)}
 
+  /* Tracker grid */
+  .tracker-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:72vh;
+    background:var(--card);-webkit-overflow-scrolling:touch}
+  table.grid{border-collapse:separate;border-spacing:0}
+  .grid th,.grid td{border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+  .grid thead th{position:sticky;top:0;z-index:2;background:var(--bg2);min-width:70px;
+    padding:6px 4px;color:var(--muted);font-weight:700;font-size:12px;text-align:center}
+  .grid thead th.we{color:var(--amber)}
+  .grid thead th.today{color:var(--accent)}
+  .grid thead th.corner{left:0;z-index:3;min-width:50px}
+  .grid tbody th{position:sticky;left:0;z-index:1;background:var(--bg2);min-width:50px;
+    padding:4px 8px;color:var(--muted);font-weight:700;font-size:12px;text-align:right;white-space:nowrap}
+  .grid td{min-width:70px;height:34px;cursor:pointer;vertical-align:top;transition:background .1s}
+  .grid td:hover{background:var(--card2)}
+  .grid td .c{padding:5px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    max-width:130px;font-size:11px;color:var(--text)}
+  .grid td.filled{background:rgba(108,140,255,.16)}
+  .grid td.todaycol{background:rgba(108,140,255,.06)}
+  .grid td.filled.todaycol{background:rgba(108,140,255,.2)}
+  .grid td.now{box-shadow:inset 0 0 0 2px var(--accent)}
+
   /* weekday chips in sheet */
   .days{display:flex;gap:6px;flex-wrap:wrap}
   .dchip{flex:1;min-width:36px;text-align:center;padding:9px 0;border-radius:10px;
@@ -191,6 +212,7 @@
   <button data-tab="tasks" class="active"><span class="ic">✓</span>Tasks</button>
   <button data-tab="schedule"><span class="ic">◷</span>Schedule</button>
   <button data-tab="habits"><span class="ic">◆</span>Habits</button>
+  <button data-tab="tracker"><span class="ic">▦</span>Tracker</button>
 </nav>
 
 <main>
@@ -225,6 +247,18 @@
   <section class="view" id="habits">
     <div id="habitList"></div>
   </section>
+
+  <!-- TRACKER -->
+  <section class="view" id="tracker">
+    <div class="daybar">
+      <button class="btn ghost sm" id="prevMonth">‹</button>
+      <div class="today" id="monthLabel"></div>
+      <button class="btn ghost sm" id="nextMonth">›</button>
+      <button class="btn sm" id="thisMonthBtn" style="margin-left:auto">This month</button>
+    </div>
+    <div class="hint" style="margin:0 4px 10px">Tap any cell to log what you did that hour. Scroll sideways for more days.</div>
+    <div class="tracker-wrap" id="trackerWrap"></div>
+  </section>
 </main>
 
 <button class="fab" id="fab">+</button>
@@ -253,12 +287,14 @@ let state = {
   blocks: store.get("blocks", {}),      // one-off: { "YYYY-MM-DD": [ {id,start,end,title,note} ] }
   recurring: store.get("recurring", []),// repeats: [ {id,start,end,title,note,days:[0-6]} ]  Mon=0..Sun=6
   habits: store.get("habits", []),      // [ {id,name,log:{ "YYYY-MM-DD":true }} ]
+  track: store.get("track", {}),        // { "YYYY-MM": { "day_hour": "text" } }
   tab: "tasks",
   taskFilter: "all",
   schedDate: todayISO(),
-  schedView: "timeline"
+  schedView: "timeline",
+  trackMonth: todayISO().slice(0,7)     // "YYYY-MM"
 };
-const save = () => { store.set("tasks",state.tasks); store.set("blocks",state.blocks); store.set("recurring",state.recurring); store.set("habits",state.habits); };
+const save = () => { store.set("tasks",state.tasks); store.set("blocks",state.blocks); store.set("recurring",state.recurring); store.set("habits",state.habits); store.set("track",state.track); };
 const mins = t => { const [h,m]=(t||"0:0").split(":").map(Number); return h*60+m; };
 const weekdayOf = iso => (new Date(iso+"T00:00:00").getDay()+6)%7; // Mon=0 .. Sun=6
 
@@ -272,6 +308,7 @@ function switchTab(t){
   state.tab = t;
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===t));
+  $("#fab").style.display = (t==="tracker") ? "none" : "";
   render();
 }
 
@@ -280,6 +317,7 @@ function render(){
   if(state.tab==="tasks") renderTasks();
   if(state.tab==="schedule") renderSchedule();
   if(state.tab==="habits") renderHabits();
+  if(state.tab==="tracker") renderTracker();
 }
 
 /* Tasks */
@@ -435,6 +473,60 @@ window.toggleHabit=(id,iso)=>{ const h=state.habits.find(x=>x.id===id);
 window.delHabit=id=>{ state.habits=state.habits.filter(x=>x.id!==id); save(); renderHabits(); };
 window.editHabit=id=>openHabitSheet(state.habits.find(x=>x.id===id));
 
+/* Tracker (monthly hourly grid) */
+$("#prevMonth").onclick=()=>{ state.trackMonth=shiftMonth(state.trackMonth,-1); renderTracker(); };
+$("#nextMonth").onclick=()=>{ state.trackMonth=shiftMonth(state.trackMonth,1); renderTracker(); };
+$("#thisMonthBtn").onclick=()=>{ state.trackMonth=todayISO().slice(0,7); renderTracker(); };
+function shiftMonth(key,n){ let [y,m]=key.split("-").map(Number); m+=n; y+=Math.floor((m-1)/12); m=((m-1)%12+12)%12+1; return `${y}-${String(m).padStart(2,"0")}`; }
+function renderTracker(){
+  const [y,m]=state.trackMonth.split("-").map(Number);
+  const dim=new Date(y,m,0).getDate();               // days in month
+  const cur=state.track[state.trackMonth]||{};
+  $("#monthLabel").textContent=new Date(y,m-1,1).toLocaleDateString(undefined,{month:"long",year:"numeric"});
+  const now=new Date(); const isCurMonth=state.trackMonth===now.toISOString().slice(0,7);
+  const todayD=isCurMonth?now.getDate():-1; const nowH=now.getHours();
+  const wl=["S","M","T","W","T","F","S"]; // getDay 0=Sun
+  let head=`<th class="corner"></th>`;
+  for(let d=1;d<=dim;d++){
+    const dow=new Date(y,m-1,d).getDay();
+    const cls=(d===todayD?"today ":"")+((dow===0||dow===6)?"we":"");
+    head+=`<th class="${cls}">${d}<br><span style="font-weight:400;font-size:10px">${wl[dow]}</span></th>`;
+  }
+  let body="";
+  for(let h=0;h<24;h++){
+    body+=`<tr><th>${String(h).padStart(2,"0")}:00</th>`;
+    for(let d=1;d<=dim;d++){
+      const key=d+"_"+h; const v=cur[key]||"";
+      const cls=(v?"filled ":"")+(d===todayD?"todaycol ":"")+((d===todayD&&h===nowH)?"now":"");
+      body+=`<td class="${cls.trim()}" onclick="editCell(${d},${h})"><div class="c" title="${attr(v)}">${esc(v)}</div></td>`;
+    }
+    body+=`</tr>`;
+  }
+  $("#trackerWrap").innerHTML=`<table class="grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  if(todayD>0){ const wrap=$("#trackerWrap"); requestAnimationFrame(()=>{ wrap.scrollLeft=Math.max(0,(todayD-2)*70); }); }
+}
+window.editCell=(d,h)=>{
+  const cur=state.track[state.trackMonth]||{}; const key=d+"_"+h; const v=cur[key]||"";
+  const [y,mm]=state.trackMonth.split("-").map(Number);
+  const dateLabel=new Date(y,mm-1,d).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  sheet.innerHTML=`<h3>${dateLabel} · ${String(h).padStart(2,"0")}:00</h3>
+    <label>What were you doing?</label>
+    <textarea id="f_cell" class="field" rows="3" placeholder="e.g. Deep work, gym, lunch…">${esc(v)}</textarea>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeSheet()">Cancel</button>
+      ${v?`<button class="btn ghost" onclick="saveCell(${d},${h},true)">Clear</button>`:""}
+      <button class="btn" onclick="saveCell(${d},${h},false)">Save</button>
+    </div>`;
+  open();
+};
+window.saveCell=(d,h,clear)=>{
+  const month=state.track[state.trackMonth]||(state.track[state.trackMonth]={});
+  const key=d+"_"+h; const val=clear?"":$("#f_cell").value.trim();
+  if(val) month[key]=val; else delete month[key];
+  if(!Object.keys(month).length) delete state.track[state.trackMonth];
+  save(); closeSheet(); renderTracker();
+};
+
 /* ---------- Modal sheets ---------- */
 const overlay=$("#overlay"), sheet=$("#sheet");
 overlay.onclick=e=>{ if(e.target===overlay) closeSheet(); };
@@ -544,7 +636,7 @@ window.saveHabit=id=>{
   save(); closeSheet(); renderHabits();
 };
 
-function open(){ overlay.classList.add("open"); setTimeout(()=>{ const i=sheet.querySelector("input,select"); if(i) i.focus(); },80); }
+function open(){ overlay.classList.add("open"); setTimeout(()=>{ const i=sheet.querySelector("input,select,textarea"); if(i) i.focus(); },80); }
 window.closeSheet=closeSheet;
 
 /* ---------- Utils ---------- */

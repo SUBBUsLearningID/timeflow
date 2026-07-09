@@ -1,5 +1,5 @@
 // TimeFlow service worker — offline-first, relative paths for GitHub Pages subpaths.
-const CACHE = "timeflow-v2";
+const CACHE = "timeflow-v3";
 const ASSETS = [
   "./",
   "./index.html",
